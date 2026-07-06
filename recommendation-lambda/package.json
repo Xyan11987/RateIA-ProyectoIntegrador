@@ -1,0 +1,18 @@
+{
+  "name": "recommendation-lambda",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "serverless offline --httpPort 3004 --lambdaPort 3005",
+    "start": "serverless offline --httpPort 3004 --lambdaPort 3005"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "serverless": "^3.40.0",
+    "serverless-offline": "^13.10.1"
+  }
+}

@@ -1,0 +1,26 @@
+service: rateia-recommendation-lambda
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  stage: dev
+
+functions:
+  recommend:
+    handler: src/handler.recommend
+    events:
+      - httpApi:
+          path: /recommendations/search
+          method: post
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    host: 127.0.0.1
+    httpPort: 3004
+    lambdaPort: 3005
