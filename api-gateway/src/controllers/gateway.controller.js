@@ -11,6 +11,7 @@ const {
 const CATALOG_SERVICE_URL = process.env.CATALOG_SERVICE_URL;
 const REVIEW_SERVICE_URL = process.env.REVIEW_SERVICE_URL;
 const RECOMMENDATION_LAMBDA_URL = process.env.RECOMMENDATION_LAMBDA_URL;
+const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL || "http://127.0.0.1:3006";
 
 const handleError = (error, res, serviceName) => {
   console.error(`Error en ${serviceName}:`, error.message);
@@ -142,7 +143,31 @@ const searchRecommendations = async (req, res) => {
   }
 };
 
+// ==========================
+// Auth Service
+// ==========================
+
+const register = async (req, res) => {
+  try {
+    const response = await axios.post(`${AUTH_SERVICE_URL}/auth/register`, req.body);
+    res.status(201).json(response.data);
+  } catch (error) {
+    handleError(error, res, "auth-service");
+  }
+};
+
+const login = async (req, res) => {
+  try {
+    const response = await axios.post(`${AUTH_SERVICE_URL}/auth/login`, req.body);
+    res.json(response.data);
+  } catch (error) {
+    handleError(error, res, "auth-service");
+  }
+};
+
 module.exports = {
+  register,
+  login,
   getServices,
   getServiceById,
   createService,

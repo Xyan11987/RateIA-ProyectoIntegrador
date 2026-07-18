@@ -17,9 +17,16 @@ functions:
           method: post
 
 plugins:
+  - serverless-localstack
   - serverless-offline
 
 custom:
+  localstack:
+    stages:
+      - local
+    host: http://localhost
+    edgePort: 4566
+    autostart: false
   serverless-offline:
     host: 127.0.0.1
     httpPort: 3004

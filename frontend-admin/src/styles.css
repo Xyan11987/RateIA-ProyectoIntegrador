@@ -130,3 +130,97 @@ footer { margin-top: 50px; padding-top: 22px; color: #959cad; border-top: 1px so
   .ranking-card { grid-template-columns: 28px 40px 1fr; }
   .ranking-metric { grid-column: 3; text-align: left; }
 }
+
+/* Pantalla de Autenticación Admin */
+.login-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: var(--navy);
+  padding: 20px;
+}
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 40px 30px;
+  color: #202639;
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: 0 30px 80px rgba(10, 10, 30, 0.5);
+}
+.login-card h2 {
+  margin-bottom: 8px;
+  font-size: 26px;
+  text-align: center;
+  color: #171c2e;
+}
+.login-card p.subtitle {
+  margin-top: 0;
+  margin-bottom: 24px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 14px;
+}
+.login-card .brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 30px;
+}
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.login-card button {
+  width: 100%;
+  margin-top: 10px;
+}
+.login-card .toggle-mode {
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+.login-card .toggle-mode button {
+  background: none;
+  border: none;
+  color: var(--primary);
+  text-decoration: underline;
+  padding: 0;
+  cursor: pointer;
+  font-weight: 600;
+  width: auto;
+  margin-top: 0;
+}
+.login-card .toggle-mode button:hover {
+  color: #5343d1;
+  transform: none;
+  background: none;
+}
+.validation-error {
+  color: var(--red);
+  font-size: 12px;
+  margin-top: 4px;
+  display: block;
+}
+.logout-btn-sidebar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ff8585 !important;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: 0.2s;
+}
+.logout-btn-sidebar:hover {
+  background: #ff3c3c1a;
+  color: #ff9e9e !important;
+}
+

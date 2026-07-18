@@ -1,5 +1,8 @@
 const pool = require("../db");
 const { publishReviewCreated } = require("../queue");
+const logger = require("../config/logger");
+
+const CATALOG_SERVICE_URL = process.env.CATALOG_SERVICE_URL || "http://127.0.0.1:3002";
 
 const createReview = async (req, res) => {
   try {
@@ -17,12 +20,22 @@ const createReview = async (req, res) => {
       });
     }
 
-    const serviceResult = await pool.query(
-      "SELECT id, name FROM app_services WHERE id = $1",
-      [serviceId]
-    );
+    // Desacoplamiento: Verificar si el servicio existe mediante HTTP en lugar de consulta directa SQL
+    const catalogUrl = `${CATALOG_SERVICE_URL}/services/${serviceId}`;
+    let serviceExists = false;
+    try {
+      const catRes = await fetch(catalogUrl);
+      if (catRes.status === 200) {
+        serviceExists = true;
+      }
+    } catch (err) {
+      logger.error("Error de conexion con catalog-service:", err);
+      return res.status(500).json({
+        message: "Error al verificar el servicio en catalog-service",
+      });
+    }
 
-    if (serviceResult.rows.length === 0) {
+    if (!serviceExists) {
       return res.status(404).json({
         message: "El servicio o app no existe",
       });
@@ -49,7 +62,7 @@ const createReview = async (req, res) => {
       review,
     });
   } catch (error) {
-    console.error("Error creating review:", error);
+    logger.error("Error creating review:", error);
     res.status(500).json({
       message: "Error al crear reseña",
     });
@@ -60,25 +73,51 @@ const getReviewsByService = async (req, res) => {
   try {
     const { serviceId } = req.params;
 
+    // Desacoplamiento: Obtener el nombre del servicio desde catalog-service mediante HTTP
+    const catalogUrl = `${CATALOG_SERVICE_URL}/services/${serviceId}`;
+    let serviceName = "Servicio";
+    try {
+      const catRes = await fetch(catalogUrl);
+      if (catRes.status === 200) {
+        const serviceData = await catRes.json();
+        serviceName = serviceData.name;
+      }
+    } catch (err) {
+      logger.error("Error de conexion con catalog-service:", err);
+      return res.status(500).json({
+        message: "Error al obtener detalles del servicio desde catalog-service",
+      });
+    }
+
+    // Consulta local a la base de datos de reviews
     const result = await pool.query(
       `SELECT 
-          r.id,
-          r.service_id,
-          s.name AS service_name,
-          r.user_name,
-          r.rating,
-          r.comment,
-          r.created_at
-       FROM reviews r
-       INNER JOIN app_services s ON s.id = r.service_id
-       WHERE r.service_id = $1
-       ORDER BY r.created_at DESC`,
+          id,
+          service_id,
+          user_name,
+          rating,
+          comment,
+          created_at
+       FROM reviews
+       WHERE service_id = $1
+       ORDER BY created_at DESC`,
       [serviceId]
     );
 
-    res.json(result.rows);
+    // Formatear respuesta inyectando el nombre del servicio
+    const formattedReviews = result.rows.map((row) => ({
+      id: row.id,
+      service_id: row.service_id,
+      service_name: serviceName,
+      user_name: row.user_name,
+      rating: row.rating,
+      comment: row.comment,
+      created_at: row.created_at,
+    }));
+
+    res.json(formattedReviews);
   } catch (error) {
-    console.error("Error getting reviews:", error);
+    logger.error("Error getting reviews:", error);
     res.status(500).json({
       message: "Error al obtener reseñas",
     });
@@ -87,23 +126,21 @@ const getReviewsByService = async (req, res) => {
 
 const getTopRankings = async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT 
-          id,
-          name,
-          category,
-          description,
-          url,
-          average_rating,
-          total_reviews
-       FROM app_services
-       ORDER BY average_rating DESC, total_reviews DESC, name ASC
-       LIMIT 10`
-    );
+    // Desacoplamiento: Obtener el ranking consultando el catálogo mediante HTTP
+    const catalogUrl = `${CATALOG_SERVICE_URL}/services`;
+    const catRes = await fetch(catalogUrl);
 
-    res.json(result.rows);
+    if (!catRes.ok) {
+      throw new Error(`Catalog service responded with status ${catRes.status}`);
+    }
+
+    const services = await catRes.json();
+    // Las apps ya vienen ordenadas por rating desc, limitamos a las 10 mejores
+    const topRankings = services.slice(0, 10);
+
+    res.json(topRankings);
   } catch (error) {
-    console.error("Error getting rankings:", error);
+    logger.error("Error getting rankings:", error);
     res.status(500).json({
       message: "Error al obtener ranking",
     });

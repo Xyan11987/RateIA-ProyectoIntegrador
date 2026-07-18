@@ -13,6 +13,7 @@
   "type": "commonjs",
   "devDependencies": {
     "serverless": "^3.40.0",
+    "serverless-localstack": "^1.1.2",
     "serverless-offline": "^13.10.1"
   }
 }

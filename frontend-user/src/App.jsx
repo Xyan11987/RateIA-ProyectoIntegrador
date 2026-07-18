@@ -4,6 +4,8 @@ import {
   getServices,
   getTopRankings,
   searchRecommendations,
+  login,
+  register,
 } from "./api";
 
 const initialReview = {
@@ -21,6 +23,16 @@ const Stars = ({ value = 0 }) => (
 );
 
 function App() {
+  // Autenticación State
+  const [token, setToken] = useState(localStorage.getItem("rateia_token") || "");
+  const [user, setUser] = useState(JSON.parse(localStorage.getItem("rateia_user") || "null"));
+  const [authMode, setAuthMode] = useState("login"); // "login" | "register"
+  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
+  const [authError, setAuthError] = useState("");
+  const [authValidationErrors, setAuthValidationErrors] = useState({});
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // App State
   const [services, setServices] = useState([]);
   const [rankings, setRankings] = useState([]);
   const [problem, setProblem] = useState("");
@@ -34,16 +46,19 @@ function App() {
   const [reviewMessage, setReviewMessage] = useState("");
 
   const loadDashboard = useCallback(async () => {
+    if (!token) return;
     const [catalog, top] = await Promise.all([getServices(), getTopRankings()]);
     setServices(catalog);
     setRankings(top);
     setReview((current) => ({
       ...current,
+      userName: user?.name || "",
       serviceId: current.serviceId || String(catalog[0]?.id || ""),
     }));
-  }, []);
+  }, [token, user]);
 
   useEffect(() => {
+    if (!token) return;
     const loadInitialData = async () => {
       try {
         setPageError("");
@@ -56,7 +71,69 @@ function App() {
     };
 
     loadInitialData();
-  }, [loadDashboard]);
+  }, [token, loadDashboard]);
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError("");
+    setAuthValidationErrors({});
+
+    // Validaciones basicas del formulario
+    const errors = {};
+    if (authMode === "register" && !authForm.name.trim()) {
+      errors.name = "El nombre es obligatorio.";
+    }
+    if (!authForm.email.trim()) {
+      errors.email = "El correo electrónico es obligatorio.";
+    } else {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(authForm.email)) {
+        errors.email = "Formato de correo electrónico inválido.";
+      }
+    }
+    if (!authForm.password) {
+      errors.password = "La contraseña es obligatoria.";
+    } else if (authForm.password.length < 6) {
+      errors.password = "La contraseña debe tener al menos 6 caracteres.";
+    } else if (authForm.password.length > 50) {
+      errors.password = "La contraseña no puede exceder los 50 caracteres.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setAuthValidationErrors(errors);
+      return;
+    }
+
+    try {
+      setAuthLoading(true);
+      if (authMode === "login") {
+        const data = await login(authForm.email, authForm.password);
+        localStorage.setItem("rateia_token", data.token);
+        localStorage.setItem("rateia_user", JSON.stringify(data.user));
+        setToken(data.token);
+        setUser(data.user);
+        setReview((current) => ({ ...current, userName: data.user.name }));
+      } else {
+        await register(authForm.name, authForm.email, authForm.password);
+        setAuthMode("login");
+        setAuthForm({ name: "", email: authForm.email, password: "" });
+        setAuthError("¡Registro exitoso! Ya puedes iniciar sesión.");
+      }
+    } catch (err) {
+      setAuthError(err.message);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("rateia_token");
+    localStorage.removeItem("rateia_user");
+    setToken("");
+    setUser(null);
+    setAuthForm({ name: "", email: "", password: "" });
+    setAuthError("");
+  };
 
   const handleRecommendationSearch = async (event) => {
     event.preventDefault();
@@ -108,6 +185,7 @@ function App() {
       await loadDashboard();
       setReview((current) => ({
         ...initialReview,
+        userName: user?.name || "",
         serviceId: current.serviceId,
       }));
       setReviewMessage("¡Gracias! Tu reseña se publicó correctamente.");
@@ -118,6 +196,102 @@ function App() {
     }
   };
 
+  // Si no está autenticado, mostrar formulario de Login/Registro
+  if (!token) {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="brand">
+            <span>R</span> &nbsp;RateIA
+          </div>
+          <h2>{authMode === "login" ? "Iniciar Sesión" : "Crear Cuenta"}</h2>
+          <p className="subtitle">
+            {authMode === "login"
+              ? "Ingresa tus credenciales para acceder a la plataforma."
+              : "Regístrate para calificar y recibir recomendaciones."}
+          </p>
+
+          <form onSubmit={handleAuthSubmit}>
+            {authMode === "register" && (
+              <div className="field full-width">
+                <label htmlFor="auth-name">Nombre completo</label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  value={authForm.name}
+                  onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                  placeholder="Ej.: Juan Pérez"
+                  maxLength={100}
+                />
+                {authValidationErrors.name && (
+                  <span className="validation-error">{authValidationErrors.name}</span>
+                )}
+              </div>
+            )}
+
+            <div className="field full-width">
+              <label htmlFor="auth-email">Correo electrónico</label>
+              <input
+                id="auth-email"
+                type="text"
+                value={authForm.email}
+                onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                placeholder="juan@example.com"
+                maxLength={150}
+              />
+              {authValidationErrors.email && (
+                <span className="validation-error">{authValidationErrors.email}</span>
+              )}
+            </div>
+
+            <div className="field full-width">
+              <label htmlFor="auth-password">Contraseña</label>
+              <input
+                id="auth-password"
+                type="password"
+                value={authForm.password}
+                onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                placeholder="Mínimo 6 caracteres"
+                maxLength={50}
+              />
+              {authValidationErrors.password && (
+                <span className="validation-error">{authValidationErrors.password}</span>
+              )}
+            </div>
+
+            <button type="submit" disabled={authLoading} style={{ width: "100%", marginTop: "12px" }}>
+              {authLoading ? "Cargando..." : authMode === "login" ? "Ingresar" : "Registrarse"}
+            </button>
+
+            {authError && (
+              <p className={`form-message full-width ${authError.includes("exitoso") || authError.includes("exitosa") ? "success" : "error"}`}>
+                {authError}
+              </p>
+            )}
+          </form>
+
+          <div className="toggle-mode">
+            {authMode === "login" ? (
+              <>
+                ¿No tienes cuenta?{" "}
+                <button type="button" onClick={() => { setAuthMode("register"); setAuthError(""); setAuthValidationErrors({}); }}>
+                  Regístrate aquí
+                </button>
+              </>
+            ) : (
+              <>
+                ¿Ya tienes una cuenta?{" "}
+                <button type="button" onClick={() => { setAuthMode("login"); setAuthError(""); setAuthValidationErrors({}); }}>
+                  Inicia sesión aquí
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <header className="hero">
@@ -125,10 +299,15 @@ function App() {
           <a className="brand" href="#inicio" aria-label="Inicio de RateIA">
             <span>R</span> RateIA
           </a>
-          <div className="nav-links">
+          <div className="nav-links" style={{ display: "flex", alignItems: "center" }}>
             <a href="#catalogo">Catálogo</a>
             <a href="#ranking">Ranking</a>
             <a href="#calificar">Calificar</a>
+            <span style={{ color: "rgba(255, 255, 255, 0.2)", marginInline: "10px" }}>|</span>
+            <span className="user-indicator" style={{ display: "inline-flex", gap: "10px", alignItems: "center" }}>
+              <span>{user?.name}</span>
+              <button className="logout-btn" onClick={handleLogout}>Salir</button>
+            </span>
           </div>
         </nav>
 
@@ -283,6 +462,7 @@ function App() {
                 onChange={handleReviewChange}
                 placeholder="Ej.: Diego"
                 required
+                disabled
               />
             </div>
             <div className="field">

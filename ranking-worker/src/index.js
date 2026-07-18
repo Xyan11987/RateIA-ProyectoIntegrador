@@ -1,8 +1,10 @@
 const amqp = require("amqplib");
 const pool = require("./db");
+const logger = require("./logger");
 require("dotenv").config();
 
 const queueName = process.env.QUEUE_NAME || "review_created";
+const CATALOG_SERVICE_URL = process.env.CATALOG_SERVICE_URL || "http://127.0.0.1:3002";
 
 const updateServiceRanking = async (serviceId) => {
   const result = await pool.query(
@@ -17,25 +19,29 @@ const updateServiceRanking = async (serviceId) => {
   const averageRating = Number(result.rows[0].average_rating).toFixed(2);
   const totalReviews = Number(result.rows[0].total_reviews);
 
-  await pool.query(
-    `UPDATE app_services
-     SET average_rating = $1,
-         total_reviews = $2
-     WHERE id = $3`,
-    [averageRating, totalReviews, serviceId]
-  );
+  // Desacoplamiento: Actualizar catálogo por HTTP PATCH en lugar de SQL directo
+  const catalogUrl = `${CATALOG_SERVICE_URL}/services/${serviceId}/stats`;
+  try {
+    const patchRes = await fetch(catalogUrl, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        averageRating: Number(averageRating),
+        totalReviews: Number(totalReviews),
+      }),
+    });
 
-  await pool.query(
-    `INSERT INTO system_logs (service_name, action, description)
-     VALUES ($1, $2, $3)`,
-    [
-      "ranking-worker",
-      "UPDATE_RANKING",
-      `Se actualizó el ranking del servicio ${serviceId}. Promedio: ${averageRating}, total reseñas: ${totalReviews}`,
-    ]
-  );
+    if (!patchRes.ok) {
+      throw new Error(`Catalog-service devolvió código de error: ${patchRes.status}`);
+    }
+  } catch (err) {
+    logger.error(`Error al actualizar el catálogo del servicio ${serviceId}:`, err);
+    throw err;
+  }
 
-  console.log(
+  logger.info(
     `Ranking actualizado para serviceId=${serviceId}. Promedio=${averageRating}, total=${totalReviews}`
   );
 };
@@ -49,7 +55,7 @@ const startWorker = async () => {
       durable: true,
     });
 
-    console.log(`Ranking Worker escuchando cola: ${queueName}`);
+    logger.info(`Ranking Worker escuchando cola: ${queueName}`);
 
     channel.consume(
       queueName,
@@ -58,7 +64,7 @@ const startWorker = async () => {
           try {
             const content = JSON.parse(message.content.toString());
 
-            console.log("Mensaje recibido:", content);
+            logger.info("Mensaje recibido: " + JSON.stringify(content));
 
             if (content.event === "review.created" && content.serviceId) {
               await updateServiceRanking(content.serviceId);
@@ -66,9 +72,10 @@ const startWorker = async () => {
 
             channel.ack(message);
           } catch (error) {
-            console.error("Error procesando mensaje:", error.message);
+            logger.error("Error procesando mensaje:", error);
 
-            channel.nack(message, false, false);
+            // Reencolar el mensaje temporalmente si es un fallo transitorio
+            channel.nack(message, false, true);
           }
         }
       },
@@ -77,7 +84,7 @@ const startWorker = async () => {
       }
     );
   } catch (error) {
-    console.error("Error iniciando worker:", error.message);
+    logger.error("Error iniciando worker:", error);
   }
 };
 

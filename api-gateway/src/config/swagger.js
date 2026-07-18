@@ -37,6 +37,7 @@ const swaggerSpec = swaggerJsdoc({
     ],
     tags: [
       { name: "Gateway", description: "Estado del API Gateway" },
+      { name: "Auth", description: "Autenticación de usuarios" },
       { name: "Services", description: "Catálogo de aplicaciones y servicios" },
       { name: "Reviews", description: "Reseñas de usuarios" },
       { name: "Rankings", description: "Clasificación por calificación" },
@@ -104,6 +105,47 @@ const swaggerSpec = swaggerJsdoc({
             message: { type: "string", example: "Error al procesar la solicitud" },
           },
         },
+        UserRegister: {
+          type: "object",
+          required: ["name", "email", "password"],
+          properties: {
+            name: { type: "string", example: "Juan Perez" },
+            email: { type: "string", format: "email", example: "juan@example.com" },
+            password: { type: "string", minLength: 6, example: "password123" },
+            role: { type: "string", example: "USER", default: "USER" },
+          },
+        },
+        UserLogin: {
+          type: "object",
+          required: ["email", "password"],
+          properties: {
+            email: { type: "string", format: "email", example: "juan@example.com" },
+            password: { type: "string", example: "password123" },
+          },
+        },
+        AuthResponse: {
+          type: "object",
+          properties: {
+            message: { type: "string", example: "Inicio de sesión exitoso." },
+            token: { type: "string", example: "eyJhbGciOiJIUzI1NiIsIn..." },
+            user: {
+              type: "object",
+              properties: {
+                id: { type: "integer", example: 1 },
+                name: { type: "string", example: "Juan Perez" },
+                email: { type: "string", example: "juan@example.com" },
+                role: { type: "string", example: "USER" },
+              },
+            },
+          },
+        },
+      },
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
       },
     },
     paths: {
@@ -128,6 +170,69 @@ const swaggerSpec = swaggerJsdoc({
           },
         },
       },
+      "/api/auth/register": {
+        post: {
+          tags: ["Auth"],
+          summary: "Registrar un nuevo usuario",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/UserRegister" },
+              },
+            },
+          },
+          responses: {
+            201: {
+              description: "Usuario creado exitosamente",
+              content: {
+                "application/json": {
+                  example: {
+                    message: "Usuario registrado con éxito.",
+                    user: {
+                      id: 1,
+                      name: "Juan Perez",
+                      email: "juan@example.com",
+                      role: "USER",
+                      created_at: "2026-07-17T23:49:13.000Z"
+                    }
+                  }
+                }
+              }
+            },
+            400: errorResponse("Faltan datos obligatorios o formato de contraseña/email no válido"),
+            409: errorResponse("El correo electrónico ya está registrado"),
+            500: errorResponse("Error al comunicarse con auth-service")
+          }
+        }
+      },
+      "/api/auth/login": {
+        post: {
+          tags: ["Auth"],
+          summary: "Iniciar sesión de usuario y obtener token JWT",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/UserLogin" },
+              },
+            },
+          },
+          responses: {
+            200: {
+              description: "Autenticación exitosa",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/AuthResponse" }
+                }
+              }
+            },
+            400: errorResponse("Email y contraseña obligatorios"),
+            401: errorResponse("Credenciales incorrectas"),
+            500: errorResponse("Error al comunicarse con auth-service")
+          }
+        }
+      },
       "/api/services": {
         get: {
           tags: ["Services"],
@@ -147,7 +252,12 @@ const swaggerSpec = swaggerJsdoc({
         },
         post: {
           tags: ["Services"],
-          summary: "Crear una aplicación o servicio",
+          summary: "Crear una aplicación o servicio (Requiere rol ADMIN)",
+          security: [
+            {
+              bearerAuth: [],
+            },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -168,6 +278,8 @@ const swaggerSpec = swaggerJsdoc({
               content: { "application/json": { schema: { $ref: "#/components/schemas/Service" } } },
             },
             400: errorResponse("Datos del servicio inválidos"),
+            401: errorResponse("No autorizado (Falta token)"),
+            403: errorResponse("Prohibido (Se requiere rol ADMIN o token inválido)"),
             500: errorResponse("Error al comunicarse con catalog-service"),
           },
         },
@@ -198,7 +310,12 @@ const swaggerSpec = swaggerJsdoc({
       "/api/reviews": {
         post: {
           tags: ["Reviews"],
-          summary: "Crear una reseña",
+          summary: "Crear una reseña (Requiere autenticación)",
+          security: [
+            {
+              bearerAuth: [],
+            },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -232,6 +349,7 @@ const swaggerSpec = swaggerJsdoc({
               },
             },
             400: errorResponse("Datos de la reseña inválidos"),
+            401: errorResponse("No autorizado (Falta token)"),
             404: errorResponse("Servicio no encontrado"),
             500: errorResponse("Error al comunicarse con review-service"),
           },
